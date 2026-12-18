@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadFlow CRM — Customer & Site Visit Dashboard</title>
+
+  <!-- Tailwind CSS & Chart.js CDNs (Zero build step for GitHub Pages) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Provided Theme Base */
+    body { background-color: #090D16; color: #F9FAFB; overflow-x: hidden; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #090D16; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #1F2937; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #374151; }
+    .tab-active { border-bottom: 2px solid #6366F1; color: #FFFFFF !important; background: rgba(99, 102, 241, 0.08); }
+    .chart-container { position: relative; width: 100%; height: 245px; }
+
+    /* Dark Mode Native Input & Dropdown Styling */
+    select, input[type="date"] { color-scheme: dark; }
+    select option { background-color: #111827; color: #F9FAFB; }
+
+    /* Excel-like Table Cell Focus */
+    .excel-input {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      transition: all 0.15s ease;
+    }
+    .excel-input:hover { border-color: #374151; background-color: rgba(31, 41, 55, 0.35); }
+    .excel-input:focus { outline: none; border-color: #6366F1; background-color: #111827; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2); }
+
+    /* Modal Animation */
+    @keyframes modalSlideIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-animate { animation: modalSlideIn 0.18s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen custom-scrollbar antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Top Header & Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-gray-800/90 bg-[#090D16]/95 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-3.5 gap-3">
+
+        <!-- Brand & Live Save Indicator -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-indigo-500/15 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h1 class="text-lg font-semibold tracking-tight text-white">Lead &amp; Site Visit Tracker</h1>
+                <span id="saveIndicator" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  Auto-saved
+                </span>
+              </div>
+              <p class="text-xs text-gray-400">Click any customer name to open profile &amp; add multi-record follow-up notes</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnAddLead" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-500/20 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+            Add Lead
+          </button>
+
+          <button id="btnExportCsv" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-gray-900 hover:bg-gray-800 text-gray-200 border border-gray-800 transition cursor-pointer" title="Download Excel-compatible CSV">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+            Export Excel (.csv)
+          </button>
+
+          <button id="btnBackupJson" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-gray-900 hover:bg-gray-800 text-gray-200 border border-gray-800 transition cursor-pointer" title="Save full backup file">
+            <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
+            Backup
+          </button>
+
+          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-gray-900 hover:bg-gray-800 text-gray-200 border border-gray-800 transition cursor-pointer" title="Restore from JSON backup">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+            Restore
+            <input id="inputRestoreJson" type="file" accept=".json" class="hidden" />
+          </label>
+
+          <button id="btnResetDefault" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-gray-900 hover:bg-rose-950/60 text-gray-400 hover:text-rose-300 border border-gray-800 hover:border-rose-500/30 transition cursor-pointer" title="Reset back to original 16 leads">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="flex items-center gap-1 -mb-px">
+        <button data-tab="table" class="nav-tab tab-active inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white transition rounded-t-lg cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 6h18M3 14h18M3 18h18" /></svg>
+          Lead Sheet (Excel View)
+        </button>
+        <button data-tab="analytics" class="nav-tab inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-400 hover:text-white transition rounded-t-lg cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+          Analytics Dashboard
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- KPI Summary Strip (Clickable Quick Filters) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <button data-kpi="all" class="kpi-card text-left p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 hover:border-indigo-500/50 transition group cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-gray-400 uppercase tracking-wider">Total Leads</span>
+          <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+        </div>
+        <div id="kpiTotal" class="mt-2 text-2xl font-bold text-white group-hover:text-indigo-300 transition">0</div>
+        <div class="mt-0.5 text-[11px] text-gray-500">Click to show all</div>
+      </button>
+
+      <button data-kpi="interested" class="kpi-card text-left p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 hover:border-emerald-500/50 transition group cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-gray-400 uppercase tracking-wider">Interested (Yes)</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        </div>
+        <div id="kpiInterested" class="mt-2 text-2xl font-bold text-emerald-400">0</div>
+        <div class="mt-0.5 text-[11px] text-gray-500">Click to filter</div>
+      </button>
+
+      <button data-kpi="followingUp" class="kpi-card text-left p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 hover:border-amber-500/50 transition group cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-gray-400 uppercase tracking-wider">Following-up</span>
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        </div>
+        <div id="kpiFollowingUp" class="mt-2 text-2xl font-bold text-amber-400">0</div>
+        <div class="mt-0.5 text-[11px] text-gray-500">Click to filter</div>
+      </button>
+
+      <button data-kpi="siteVisits" class="kpi-card text-left p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 hover:border-cyan-500/50 transition group cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-gray-400 uppercase tracking-wider">Site Visits (Yes)</span>
+          <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+        </div>
+        <div id="kpiSiteVisits" class="mt-2 text-2xl font-bold text-cyan-400">0</div>
+        <div class="mt-0.5 text-[11px] text-gray-500">Click to filter</div>
+      </button>
+
+      <button data-kpi="pending" class="kpi-card col-span-2 sm:col-span-1 text-left p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 hover:border-gray-600 transition group cursor-pointer">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-gray-400 uppercase tracking-wider">Pending Update</span>
+          <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+        </div>
+        <div id="kpiPending" class="mt-2 text-2xl font-bold text-gray-200">0</div>
+        <div class="mt-0.5 text-[11px] text-gray-500">Unfilled Interest/Status</div>
+      </button>
+    </section>
+
+    <!-- TAB 1: LEAD SHEET (DEFAULT FIRST PAGE) -->
+    <section id="tabTable" class="space-y-4">
+
+      <!-- Search & Multiple Filters Bar -->
+      <div class="p-4 rounded-xl bg-[#0F1623] border border-gray-800/90 space-y-3">
+        <div class="flex flex-col lg:flex-row gap-3">
+          <!-- Global Search -->
+          <div class="relative flex-1 min-w-[240px]">
+            <svg class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Search by customer name, phone number, site name, or follow-up notes..."
+              class="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#090D16] border border-gray-800 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+            />
+          </div>
+
+          <!-- Sort & Clear Controls -->
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="sortBy" class="px-3 py-2.5 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+              <option value="default">Sort: Sheet Order</option>
+              <option value="name_asc">Sort: Name (A → Z)</option>
+              <option value="name_desc">Sort: Name (Z → A)</option>
+              <option value="date_desc">Sort: Entry Date (Newest)</option>
+              <option value="date_asc">Sort: Entry Date (Oldest)</option>
+              <option value="notes_desc">Sort: Most Follow-up Notes</option>
+            </select>
+
+            <button id="btnClearFilters" class="px-3.5 py-2.5 rounded-lg bg-gray-900 hover:bg-gray-800 border border-gray-800 text-xs font-medium text-gray-300 transition cursor-pointer">
+              Clear Filters
+            </button>
+          </div>
+        </div>
+
+        <!-- Multiple Dropdown & Date Filters -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1 border-t border-gray-800/70">
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">Interested / Not</label>
+            <select id="filterInterested" class="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+              <option value="all">All</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+              <option value="__empty__">Not Set (Empty)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">Status</label>
+            <select id="filterStatus" class="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+              <option value="all">All Statuses</option>
+              <option value="In - Progress">In - Progress</option>
+              <option value="Following-up">Following-up</option>
+              <option value="N/A">N/A</option>
+              <option value="__empty__">Not Set (Empty)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">Site Visit with Us</label>
+            <select id="filterSiteVisit" class="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+              <option value="all">All</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+              <option value="__empty__">Not Set (Empty)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">New Site Name</label>
+            <select id="filterSiteName" class="w-full px-2.5 py-2 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+              <option value="all">All Sites</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">Entry From</label>
+            <input id="filterDateFrom" type="date" class="w-full px-2.5 py-1.5 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-gray-400 mb-1">Entry To</label>
+            <input id="filterDateTo" type="date" class="w-full px-2.5 py-1.5 rounded-lg bg-[#090D16] border border-gray-800 text-xs text-gray-200 focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-gray-400 pt-1">
+          <span id="resultsCount">Showing 0 of 0 leads</span>
+          <span class="hidden sm:inline text-gray-500">Tip: Edit cells directly like Excel, or click any <span class="text-indigo-400 font-medium">Customer Name</span> to open their full profile &amp; notes timeline.</span>
+        </div>
+      </div>
+
+      <!-- Excel-Like Interactive Table -->
+      <div class="rounded-xl bg-[#0F1623] border border-gray-800/90 overflow-hidden shadow-xl shadow-black/30">
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-left border-collapse min-w-[1280px]">
+            <thead>
+              <tr class="bg-[#0B101B] border-b border-gray-800 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                <th class="py-3.5 px-3 w-12 text-center border-r border-gray-800/60">#</th>
+                <th class="py-3.5 px-4 min-w-[210px] border-r border-gray-800/60">Name</th>
+                <th class="py-3.5 px-3 min-w-[175px] border-r border-gray-800/60">Phone Number</th>
+                <th class="py-3.5 px-3 min-w-[165px] border-r border-gray-800/60">Interested / Not Interested</th>
+                <th class="py-3.5 px-3 min-w-[155px] border-r border-gray-800/60">Status</th>
+                <th class="py-3.5 px-4 min-w-[260px] border-r border-gray-800/60">Following up Notes <span class="text-[10px] font-normal text-indigo-400 normal-case">(Latest on top)</span></th>
+                <th class="py-3.5 px-3 min-w-[145px] border-r border-gray-800/60">Entry Date</th>
+                <th class="py-3.5 px-3 min-w-[145px] border-r border-gray-800/60">Site Visit with Us</th>
+                <th class="py-3.5 px-3 min-w-[180px] border-r border-gray-800/60">New Site Name</th>
+                <th class="py-3.5 px-3 w-20 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leadsTableBody" class="divide-y divide-gray-800/70 text-sm">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Empty Search State -->
+        <div id="emptyState" class="hidden py-14 px-4 text-center">
+          <svg class="w-10 h-10 text-gray-600 mx-auto mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+          </svg>
+          <p class="text-sm font-medium text-gray-300">No leads match your current filters</p>
+          <p class="text-xs text-gray-500 mt-1">Try clearing filters or changing your search keyword.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INTERACTIVE ANALYTICS DASHBOARD -->
+    <section id="tabAnalytics" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="p-5 rounded-xl bg-[#0F1623] border border-gray-800/90">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Interest Breakdown</h3>
+              <p class="text-xs text-gray-400">Yes vs. No vs. Pending evaluation</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartInterest"></canvas>
+          </div>
+        </div>
+
+        <div class="p-5 rounded-xl bg-[#0F1623] border border-gray-800/90">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Pipeline Status Distribution</h3>
+              <p class="text-xs text-gray-400">In - Progress, Following-up, N/A &amp; Unset</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartStatus"></canvas>
+          </div>
+        </div>
+
+        <div class="p-5 rounded-xl bg-[#0F1623] border border-gray-800/90">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Site Visit Conversion</h3>
+              <p class="text-xs text-gray-400">Customers who completed Site Visit with us</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartSiteVisit"></canvas>
+          </div>
+        </div>
+
+        <div class="p-5 rounded-xl bg-[#0F1623] border border-gray-800/90">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Leads by New Site Name</h3>
+              <p class="text-xs text-gray-400">Top requested or assigned sites</p>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chartSites"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- CUSTOMER PROFILE POPUP MODAL -->
+  <div id="profileModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-sm">
+    <div class="modal-animate w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-[#0F1623] border border-gray-700/80 shadow-2xl overflow-hidden">
+
+      <!-- Modal Top Header: Customer Name -->
+      <div class="flex items-start justify-between gap-4 px-6 py-5 border-b border-gray-800 bg-[#0B101B]">
+        <div class="flex items-center gap-4 min-w-0 flex-1">
+          <div id="profileAvatar" class="w-12 h-12 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-300 font-bold text-lg shrink-0">
+            MR
+          </div>
+          <div class="min-w-0 flex-1">
+            <label class="block text-[11px] font-medium text-indigo-400 uppercase tracking-wider">Customer Profile</label>
+            <input
+              id="profileNameInput"
+              type="text"
+              class="w-full mt-0.5 text-xl font-bold text-white bg-transparent border border-transparent hover:border-gray-700 focus:border-indigo-500 focus:bg-[#090D16] rounded-md px-1.5 -ml-1.5 py-0.5 focus:outline-none transition"
+            />
+          </div>
+        </div>
+
+        <button id="btnCloseProfile" class="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition cursor-pointer" title="Close (Esc)">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Modal Body -->
+      <div class="p-6 overflow-y-auto custom-scrollbar space-y-5">
+
+        <!-- Directly Below Name: Interested / Not, Status, Entry Date -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-xl bg-[#090D16] border border-gray-800">
+            <label class="block text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1.5">Interested / Not Interested</label>
+            <select id="profileInterested" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-gray-700 text-sm font-medium focus:outline-none focus:border-indigo-500">
+              <option value="">-- Select --</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#090D16] border border-gray-800">
+            <label class="block text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1.5">Status</label>
+            <select id="profileStatus" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-gray-700 text-sm font-medium focus:outline-none focus:border-indigo-500">
+              <option value="">-- Select --</option>
+              <option value="In - Progress">In - Progress</option>
+              <option value="Following-up">Following-up</option>
+              <option value="N/A">N/A</option>
+            </select>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-[#090D16] border border-gray-800">
+            <label class="block text-[11px] font-medium text-gray-400 uppercase tracking-wider mb-1.5">Entry Date</label>
+            <input id="profileEntryDate" type="date" class="w-full px-3 py-1.5 rounded-lg bg-[#111827] border border-gray-700 text-sm font-medium text-gray-100 focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Rectangular Content Box 1: Phone, Site Visit, New Site Name -->
+        <div class="p-4 rounded-xl bg-[#090D16] border border-gray-800 space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-800/80 pb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-300">Contact &amp; Site Information</h3>
+            <div id="profileQuickLinks" class="flex items-center gap-2"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs text-gray-400 mb-1.5">Phone Number</label>
+              <input id="profilePhone" type="text" placeholder="Enter phone number" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+
+            <div>
+              <label class="block text-xs text-gray-400 mb-1.5">Site Visit with Us</label>
+              <select id="profileSiteVisit" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+                <option value="">-- Select --</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs text-gray-400 mb-1.5">New Site Name</label>
+              <input id="profileNewSite" type="text" placeholder="e.g. Prestige Lakeside" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-gray-700 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Rectangular Content Box 2: Multi-Record Following-up Notes (Latest on Top) -->
+        <div class="p-4 rounded-xl bg-[#090D16] border border-gray-800 space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-800/80 pb-2">
+            <div class="flex items-center gap-2">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-300">Following up Notes</h3>
+              <span id="profileNotesCount" class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">0 records</span>
+            </div>
+            <span class="text-[11px] text-gray-500">Latest note appears on top</span>
+          </div>
+
+          <!-- Add New Note Input -->
+          <div class="space-y-2">
+            <textarea
+              id="newNoteInput"
+              rows="2"
+              placeholder="Write a new follow-up update (e.g., First call initiated, customer needs some time)..."
+              class="w-full px-3.5 py-2.5 rounded-lg bg-[#111827] border border-gray-700 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 resize-y"
+            ></textarea>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-gray-500">Tip: Press <kbd class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700">Ctrl</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700">Enter</kbd> to save note</span>
+              <button id="btnAddNote" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                Add Follow-up Note
+              </button>
+            </div>
+          </div>
+
+          <!-- Dynamic Rectangular Box List of All Notes -->
+          <div id="profileNotesList" class="space-y-2.5 max-h-[300px] overflow-y-auto custom-scrollbar pr-1">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="flex items-center justify-between px-6 py-3.5 border-t border-gray-800 bg-[#0B101B]">
+        <button id="btnDeleteProfileLead" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+          Delete Customer
+        </button>
+        <button id="btnDoneProfile" class="px-5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD NEW LEAD MODAL -->
+  <div id="addLeadModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="modal-animate w-full max-w-lg rounded-2xl bg-[#0F1623] border border-gray-700/80 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-[#0B101B]">
+        <h2 class="text-base font-semibold text-white">Add New Lead</h2>
+        <button id="btnCloseAddModal" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <form id="addLeadForm" class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Customer Name <span class="text-rose-400">*</span></label>
+            <input id="addName" type="text" required placeholder="Full name" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Phone Number <span class="text-rose-400">*</span></label>
+            <input id="addPhone" type="text" required placeholder="10-digit mobile" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Interested / Not</label>
+            <select id="addInterested" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="">-- Leave Empty --</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Status</label>
+            <select id="addStatus" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="">-- Leave Empty --</option>
+              <option value="In - Progress">In - Progress</option>
+              <option value="Following-up">Following-up</option>
+              <option value="N/A">N/A</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Entry Date</label>
+            <input id="addEntryDate" type="date" class="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Site Visit with Us</label>
+            <select id="addSiteVisit" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="">-- Leave Empty --</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1">New Site Name</label>
+          <input id="addSiteName" type="text" placeholder="Optional site name" class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1">Initial Follow-up Note</label>
+          <textarea id="addNote" rows="2" placeholder="Optional initial note..." class="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-gray-700 text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="btnCancelAddModal" class="px-4 py-2 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-700 text-gray-200 cursor-pointer">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer">Save Lead</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl bg-[#111827] border border-indigo-500/40 text-xs font-medium text-white shadow-xl flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-indigo-400"></span>
+    <span id="toastMessage">Saved</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INITIAL DATA (16 Customers — Name & Phone filled, all else blank)
+    // =========================================================================
+    const STORAGE_KEY = 'leadflow_crm_leads_v1';
+
+    const INITIAL_LEADS = [
+      { id: 'lead_1',  order: 1,  name: 'Madhusudhan Reddy',          phone: '7989775914', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_2',  order: 2,  name: 'Puspraj Singh',              phone: '9008519012', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_3',  order: 3,  name: 'Neeraj Sharma',              phone: '9900992271', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_4',  order: 4,  name: 'Madhurendra Kumar Singh',   phone: '9102302774', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_5',  order: 5,  name: 'Shaurya Paliwal',            phone: '9868188205', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_6',  order: 6,  name: 'Azmat Ali',                  phone: '8971650207', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_7',  order: 7,  name: 'Raja Rajan Ravichandran',    phone: '9659425410', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_8',  order: 8,  name: 'Shiva Agarwal',              phone: '9004200308', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_9',  order: 9,  name: 'Amit Kishore',               phone: '9880424385', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_10', order: 10, name: 'Ravi Verma',                 phone: '8123163512', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_11', order: 11, name: 'Abhay Pratap Singh Parihar', phone: '9611898014', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_12', order: 12, name: 'Shiva Raj R',                phone: '9449113725', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_13', order: 13, name: 'Deepa M S',                  phone: '9880440177', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_14', order: 14, name: 'Shiekh Mohhamad',            phone: '9535345944', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_15', order: 15, name: 'Sanjay Kumar barik',         phone: '9901151900', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' },
+      { id: 'lead_16', order: 16, name: 'Srikant',                    phone: '9964540707', interested: '', status: '', notes: [], entryDate: '', siteVisit: '', newSiteName: '' }
+    ];
+
+    // =========================================================================
+    // 2. STATE & STORAGE HELPERS
+    // =========================================================================
+    let leads = loadLeads();
+    let activeProfileId = null;
+    let activeTab = 'table';
+    let charts = {};
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function loadLeads() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (err) {
+        console.warn('Could not read localStorage:', err);
+      }
+      return structuredClone ? structuredClone(INITIAL_LEADS) : JSON.parse(JSON.stringify(INITIAL_LEADS));
+    }
+
+    function saveLeads(toastText = null) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(leads));
+        const badge = document.getElementById('saveIndicator');
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Saved just now';
+        if (toastText) showToast(toastText);
+      } catch (err) {
+        showToast('Storage warning: could not persist locally');
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDateTime(iso) {
+      try {
+        return new Intl.DateTimeFormat('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', hour12: true
+        }).format(new Date(iso));
+      } catch {
+        return iso;
+      }
+    }
+
+    function getInitials(name) {
+      const parts = (name || '?').trim().split(/\s+/);
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function getWhatsAppUrl(phone) {
+      const digits = (phone || '').replace(/\D/g, '');
+      if (!digits) return '#';
+      const normalized = digits.length === 10 ? `91${digits}` : digits;
+      return `https://wa.me/${normalized}`;
+    }
+
+    function getSelectStyleClass(type, value) {
+      if (!value) return 'bg-[#090D16] text-gray-400 border-gray-800';
+      if (type === 'yesno') {
+        return value === 'Yes'
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 font-medium'
+          : 'bg-rose-500/15 text-rose-300 border-rose-500/40 font-medium';
+      }
+      if (type === 'status') {
+        if (value === 'In - Progress') return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40 font-medium';
+        if (value === 'Following-up')  return 'bg-amber-500/15 text-amber-300 border-amber-500/40 font-medium';
+        if (value === 'N/A')           return 'bg-gray-500/15 text-gray-300 border-gray-500/40 font-medium';
+      }
+      return 'bg-[#090D16] text-gray-200 border-gray-700';
+    }
+
+    // =========================================================================
+    // 3. FILTERING, SORTING & KPI UPDATES
+    // =========================================================================
+    function getFilteredLeads() {
+      const query      = document.getElementById('searchInput').value.trim().toLowerCase();
+      const fInterest  = document.getElementById('filterInterested').value;
+      const fStatus    = document.getElementById('filterStatus').value;
+      const fSiteVisit = document.getElementById('filterSiteVisit').value;
+      const fSiteName  = document.getElementById('filterSiteName').value;
+      const fDateFrom  = document.getElementById('filterDateFrom').value;
+      const fDateTo    = document.getElementById('filterDateTo').value;
+      const sortBy     = document.getElementById('sortBy').value;
+
+      let result = leads.filter(lead => {
+        if (query) {
+          const allNotesText = (lead.notes || []).map(n => n.text).join(' ').toLowerCase();
+          const match =
+            (lead.name || '').toLowerCase().includes(query) ||
+            (lead.phone || '').toLowerCase().includes(query) ||
+            (lead.newSiteName || '').toLowerCase().includes(query) ||
+            allNotesText.includes(query);
+          if (!match) return false;
+        }
+
+        if (fInterest !== 'all') {
+          if (fInterest === '__empty__' && lead.interested !== '') return false;
+          if (fInterest !== '__empty__' && lead.interested !== fInterest) return false;
+        }
+
+        if (fStatus !== 'all') {
+          if (fStatus === '__empty__' && lead.status !== '') return false;
+          if (fStatus !== '__empty__' && lead.status !== fStatus) return false;
+        }
+
+        if (fSiteVisit !== 'all') {
+          if (fSiteVisit === '__empty__' && lead.siteVisit !== '') return false;
+          if (fSiteVisit !== '__empty__' && lead.siteVisit !== fSiteVisit) return false;
+        }
+
+        if (fSiteName !== 'all') {
+          if ((lead.newSiteName || '').trim() !== fSiteName) return false;
+        }
+
+        if (fDateFrom && (!lead.entryDate || lead.entryDate < fDateFrom)) return false;
+        if (fDateTo && (!lead.entryDate || lead.entryDate > fDateTo)) return false;
+
+        return true;
+      });
+
+      result.sort((a, b) => {
+        if (sortBy === 'name_asc')  return (a.name || '').localeCompare(b.name || '');
+        if (sortBy === 'name_desc') return (b.name || '').localeCompare(a.name || '');
+        if (sortBy === 'date_desc') return (b.entryDate || '').localeCompare(a.entryDate || '');
+        if (sortBy === 'date_asc')  return (a.entryDate || '9999-12-31').localeCompare(b.entryDate || '9999-12-31');
+        if (sortBy === 'notes_desc') return (b.notes?.length || 0) - (a.notes?.length || 0);
+        return (a.order || 0) - (b.order || 0);
+      });
+
+      return result;
+    }
+
+    function updateSiteFilterOptions() {
+      const select = document.getElementById('filterSiteName');
+      const current = select.value;
+      const uniqueSites = [...new Set(leads.map(l => (l.newSiteName || '').trim()).filter(Boolean))].sort();
+
+      select.innerHTML = '<option value="all">All Sites</option>' +
+        uniqueSites.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
+      if (uniqueSites.includes(current)) select.value = current;
+    }
+
+    function updateKPIs() {
+      document.getElementById('kpiTotal').textContent       = leads.length;
+      document.getElementById('kpiInterested').textContent  = leads.filter(l => l.interested === 'Yes').length;
+      document.getElementById('kpiFollowingUp').textContent = leads.filter(l => l.status === 'Following-up').length;
+      document.getElementById('kpiSiteVisits').textContent  = leads.filter(l => l.siteVisit === 'Yes').length;
+      document.getElementById('kpiPending').textContent     = leads.filter(l => !l.interested && !l.status).length;
+    }
+
+    // =========================================================================
+    // 4. TABLE RENDERING (EXCEL VIEW)
+    // =========================================================================
+    function renderTable() {
+      updateKPIs();
+      updateSiteFilterOptions();
+
+      const filtered = getFilteredLeads();
+      const tbody = document.getElementById('leadsTableBody');
+      const emptyState = document.getElementById('emptyState');
+
+      document.getElementById('resultsCount').textContent = `Showing ${filtered.length} of ${leads.length} leads`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      tbody.innerHTML = filtered.map((lead, idx) => {
+        const notes = lead.notes || [];
+        const latestNote = notes[0];
+        const extraCount = notes.length > 1 ? notes.length - 1 : 0;
+
+        return `
+          <tr data-id="${escapeHtml(lead.id)}" class="hover:bg-[#151E30]/75 transition-colors group">
+            <!-- # -->
+            <td class="py-2.5 px-3 text-center text-xs text-gray-500 border-r border-gray-800/60 font-mono">${idx + 1}</td>
+
+            <!-- Name (Clickable to open Customer Profile Popup) -->
+            <td class="py-2.5 px-4 border-r border-gray-800/60">
+              <button type="button" class="open-profile-btn flex items-center gap-2.5 text-left w-full group/name cursor-pointer" title="Open Customer Profile">
+                <span class="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-[11px] font-semibold text-indigo-300 shrink-0 group-hover/name:bg-indigo-500 group-hover/name:text-white transition">
+                  ${escapeHtml(getInitials(lead.name))}
+                </span>
+                <span class="font-medium text-gray-100 group-hover/name:text-indigo-300 group-hover/name:underline underline-offset-2 transition truncate">
+                  ${escapeHtml(lead.name)}
+                </span>
+              </button>
+            </td>
+
+            <!-- Phone Number (Editable + Call / WhatsApp links) -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <div class="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  data-field="phone"
+                  value="${escapeHtml(lead.phone)}"
+                  placeholder="Phone..."
+                  class="cell-input excel-input w-full px-2 py-1 text-xs font-mono text-gray-200"
+                />
+                ${lead.phone ? `
+                  <a href="tel:${escapeHtml(lead.phone)}" title="Call" class="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-indigo-400 shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+                  </a>
+                  <a href="${escapeHtml(getWhatsAppUrl(lead.phone))}" target="_blank" rel="noopener noreferrer" title="WhatsApp" class="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-emerald-400 shrink-0">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+                  </a>
+                ` : ''}
+              </div>
+            </td>
+
+            <!-- Interested / Not Interested -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <select data-field="interested" class="cell-select w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer ${getSelectStyleClass('yesno', lead.interested)}">
+                <option value="" ${lead.interested === '' ? 'selected' : ''}>-- Select --</option>
+                <option value="Yes" ${lead.interested === 'Yes' ? 'selected' : ''}>Yes</option>
+                <option value="No" ${lead.interested === 'No' ? 'selected' : ''}>No</option>
+              </select>
+            </td>
+
+            <!-- Status -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <select data-field="status" class="cell-select w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer ${getSelectStyleClass('status', lead.status)}">
+                <option value="" ${lead.status === '' ? 'selected' : ''}>-- Select --</option>
+                <option value="In - Progress" ${lead.status === 'In - Progress' ? 'selected' : ''}>In - Progress</option>
+                <option value="Following-up" ${lead.status === 'Following-up' ? 'selected' : ''}>Following-up</option>
+                <option value="N/A" ${lead.status === 'N/A' ? 'selected' : ''}>N/A</option>
+              </select>
+            </td>
+
+            <!-- Following up Notes (Latest Note on Top + Click to add/view all) -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <button type="button" class="open-notes-btn w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-gray-800/70 transition cursor-pointer">
+                ${latestNote ? `
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs text-gray-200 truncate">${escapeHtml(latestNote.text)}</p>
+                    <p class="text-[10px] text-gray-500 mt-0.5">${escapeHtml(formatDateTime(latestNote.createdAt))}</p>
+                  </div>
+                  ${extraCount > 0 ? `<span class="px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[10px] font-medium shrink-0">+${extraCount}</span>` : ''}
+                ` : `
+                  <span class="text-xs text-gray-500 italic">+ Add follow-up note...</span>
+                `}
+              </button>
+            </td>
+
+            <!-- Entry Date -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <input
+                type="date"
+                data-field="entryDate"
+                value="${escapeHtml(lead.entryDate)}"
+                class="cell-select excel-input w-full px-2 py-1 text-xs text-gray-200"
+              />
+            </td>
+
+            <!-- Site Visit with Us -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <select data-field="siteVisit" class="cell-select w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer ${getSelectStyleClass('yesno', lead.siteVisit)}">
+                <option value="" ${lead.siteVisit === '' ? 'selected' : ''}>-- Select --</option>
+                <option value="Yes" ${lead.siteVisit === 'Yes' ? 'selected' : ''}>Yes</option>
+                <option value="No" ${lead.siteVisit === 'No' ? 'selected' : ''}>No</option>
+              </select>
+            </td>
+
+            <!-- New Site Name -->
+            <td class="py-2 px-3 border-r border-gray-800/60">
+              <input
+                type="text"
+                data-field="newSiteName"
+                value="${escapeHtml(lead.newSiteName)}"
+                placeholder="Enter site name..."
+                class="cell-input excel-input w-full px-2 py-1 text-xs text-gray-200 placeholder-gray-600"
+              />
+            </td>
+
+            <!-- Actions -->
+            <td class="py-2 px-2 text-center">
+              <div class="flex items-center justify-center gap-1">
+                <button type="button" class="open-profile-btn p-1.5 rounded-lg text-gray-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition cursor-pointer" title="View Full Profile">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                </button>
+                <button type="button" class="delete-row-btn p-1.5 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer" title="Delete Row">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. TABLE EVENT DELEGATION (EXCEL INLINE EDITING)
+    // =========================================================================
+    const tableBody = document.getElementById('leadsTableBody');
+
+    tableBody.addEventListener('click', (e) => {
+      const row = e.target.closest('tr[data-id]');
+      if (!row) return;
+      const leadId = row.dataset.id;
+
+      if (e.target.closest('.open-profile-btn')) {
+        openProfileModal(leadId, false);
+      } else if (e.target.closest('.open-notes-btn')) {
+        openProfileModal(leadId, true);
+      } else if (e.target.closest('.delete-row-btn')) {
+        deleteLead(leadId);
+      }
+    });
+
+    // Save dropdown & date selections immediately + refresh styling/KPIs
+    tableBody.addEventListener('change', (e) => {
+      const el = e.target;
+      if (!el.classList.contains('cell-select')) return;
+      const row = el.closest('tr[data-id]');
+      if (!row) return;
+
+      const lead = leads.find(l => l.id === row.dataset.id);
+      if (!lead) return;
+
+      lead[el.dataset.field] = el.value;
+      saveLeads('Updated');
+      renderTable();
+      if (activeTab === 'analytics') renderCharts();
+    });
+
+    // Save text inputs silently during typing (keeps cursor focus smooth)
+    tableBody.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el.classList.contains('cell-input')) return;
+      const row = el.closest('tr[data-id]');
+      if (!row) return;
+
+      const lead = leads.find(l => l.id === row.dataset.id);
+      if (!lead) return;
+
+      lead[el.dataset.field] = el.value;
+      saveLeads();
+    });
+
+    // Re-sync filter site options & quick links on blur
+    tableBody.addEventListener('focusout', (e) => {
+      const el = e.target;
+      if (!el.classList.contains('cell-input')) return;
+      updateSiteFilterOptions();
+      if (activeTab === 'analytics') renderCharts();
+    });
+
+    function deleteLead(leadId) {
+      const lead = leads.find(l => l.id === leadId);
+      if (!lead) return;
+      if (!confirm(`Delete "${lead.name}" from your sheet?`)) return;
+      leads = leads.filter(l => l.id !== leadId);
+      saveLeads('Lead deleted');
+      renderTable();
+      if (activeProfileId === leadId) closeProfileModal();
+      if (activeTab === 'analytics') renderCharts();
+    }
+
+    // =========================================================================
+    // 6. CUSTOMER PROFILE POPUP MODAL
+    // =========================================================================
+    function openProfileModal(leadId, focusNote = false) {
+      const lead = leads.find(l => l.id === leadId);
+      if (!lead) return;
+
+      activeProfileId = leadId;
+      document.getElementById('profileAvatar').textContent = getInitials(lead.name);
+      document.getElementById('profileNameInput').value = lead.name || '';
+      document.getElementById('profileInterested').value = lead.interested || '';
+      document.getElementById('profileStatus').value = lead.status || '';
+      document.getElementById('profileEntryDate').value = lead.entryDate || '';
+      document.getElementById('profilePhone').value = lead.phone || '';
+      document.getElementById('profileSiteVisit').value = lead.siteVisit || '';
+      document.getElementById('profileNewSite').value = lead.newSiteName || '';
+      document.getElementById('newNoteInput').value = '';
+
+      renderProfileQuickLinks(lead.phone);
+      renderProfileNotes(lead);
+
+      document.getElementById('profileModal').classList.remove('hidden');
+
+      if (focusNote) {
+        setTimeout(() => document.getElementById('newNoteInput').focus(), 100);
+      }
+    }
+
+    function closeProfileModal() {
+      activeProfileId = null;
+      document.getElementById('profileModal').classList.add('hidden');
+      renderTable();
+      if (activeTab === 'analytics') renderCharts();
+    }
+
+    function renderProfileQuickLinks(phone) {
+      const container = document.getElementById('profileQuickLinks');
+      if (!phone) {
+        container.innerHTML = '';
+        return;
+      }
+      container.innerHTML = `
+        <a href="tel:${escapeHtml(phone)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 text-[11px] font-medium transition">Call</a>
+        <a href="${escapeHtml(getWhatsAppUrl(phone))}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-medium transition">WhatsApp</a>
+      `;
+    }
+
+    function renderProfileNotes(lead) {
+      const notes = lead.notes || [];
+      document.getElementById('profileNotesCount').textContent = `${notes.length} ${notes.length === 1 ? 'record' : 'records'}`;
+
+      const listEl = document.getElementById('profileNotesList');
+      if (notes.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-4 rounded-lg border border-dashed border-gray-800 text-center text-xs text-gray-500">
+            No follow-up notes yet. Add the first update above!
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = notes.map((note, index) => `
+        <div class="p-3.5 rounded-lg bg-[#111827] border ${index === 0 ? 'border-indigo-500/40' : 'border-gray-800'} flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              ${index === 0 ? '<span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-semibold uppercase tracking-wide">Latest</span>' : ''}
+              <span class="text-[11px] text-gray-400">${escapeHtml(formatDateTime(note.createdAt))}</span>
+            </div>
+            <p class="text-sm text-gray-100 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(note.text)}</p>
+          </div>
+          <button type="button" data-note-id="${escapeHtml(note.id)}" class="delete-note-btn p-1 rounded text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0 cursor-pointer" title="Delete note">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function addFollowUpNote() {
+      if (!activeProfileId) return;
+      const lead = leads.find(l => l.id === activeProfileId);
+      if (!lead) return;
+
+      const input = document.getElementById('newNoteInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      if (!Array.isArray(lead.notes)) lead.notes = [];
+      // Push latest note to the top (index 0)
+      lead.notes.unshift({
+        id: generateId('note'),
+        text,
+        createdAt: new Date().toISOString()
+      });
+
+      input.value = '';
+      saveLeads('Follow-up note added');
+      renderProfileNotes(lead);
+      renderTable();
+    }
+
+    // Bind live profile fields
+    [
+      ['profileNameInput', 'name', 'input'],
+      ['profilePhone', 'phone', 'input'],
+      ['profileNewSite', 'newSiteName', 'input'],
+      ['profileInterested', 'interested', 'change'],
+      ['profileStatus', 'status', 'change'],
+      ['profileEntryDate', 'entryDate', 'change'],
+      ['profileSiteVisit', 'siteVisit', 'change']
+    ].forEach(([elId, field, eventName]) => {
+      document.getElementById(elId).addEventListener(eventName, (e) => {
+        if (!activeProfileId) return;
+        const lead = leads.find(l => l.id === activeProfileId);
+        if (!lead) return;
+        lead[field] = e.target.value;
+        if (field === 'name') document.getElementById('profileAvatar').textContent = getInitials(lead.name);
+        if (field === 'phone') renderProfileQuickLinks(lead.phone);
+        saveLeads(eventName === 'change' ? 'Profile updated' : null);
+      });
+    });
+
+    document.getElementById('btnAddNote').addEventListener('click', addFollowUpNote);
+    document.getElementById('newNoteInput').addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.key === 'Enter') addFollowUpNote();
+    });
+
+    document.getElementById('profileNotesList').addEventListener('click', (e) => {
+      const btn = e.target.closest('.delete-note-btn');
+      if (!btn || !activeProfileId) return;
+      const lead = leads.find(l => l.id === activeProfileId);
+      if (!lead) return;
+      lead.notes = (lead.notes || []).filter(n => n.id !== btn.dataset.noteId);
+      saveLeads('Note removed');
+      renderProfileNotes(lead);
+      renderTable();
+    });
+
+    document.getElementById('btnCloseProfile').addEventListener('click', closeProfileModal);
+    document.getElementById('btnDoneProfile').addEventListener('click', closeProfileModal);
+    document.getElementById('btnDeleteProfileLead').addEventListener('click', () => {
+      if (activeProfileId) deleteLead(activeProfileId);
+    });
+    document.getElementById('profileModal').addEventListener('click', (e) => {
+      if (e.target.id === 'profileModal') closeProfileModal();
+    });
+
+    // =========================================================================
+    // 7. ADD NEW LEAD MODAL
+    // =========================================================================
+    function openAddModal() {
+      document.getElementById('addLeadForm').reset();
+      document.getElementById('addLeadModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('addName').focus(), 80);
+    }
+    function closeAddModal() {
+      document.getElementById('addLeadModal').classList.add('hidden');
+    }
+
+    document.getElementById('btnAddLead').addEventListener('click', openAddModal);
+    document.getElementById('btnCloseAddModal').addEventListener('click', closeAddModal);
+    document.getElementById('btnCancelAddModal').addEventListener('click', closeAddModal);
+
+    document.getElementById('addLeadForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('addName').value.trim();
+      const phone = document.getElementById('addPhone').value.trim();
+      if (!name || !phone) return;
+
+      const noteText = document.getElementById('addNote').value.trim();
+      const maxOrder = leads.reduce((max, l) => Math.max(max, l.order || 0), 0);
+
+      leads.unshift({
+        id: generateId('lead'),
+        order: maxOrder + 1,
+        name,
+        phone,
+        interested: document.getElementById('addInterested').value,
+        status: document.getElementById('addStatus').value,
+        notes: noteText ? [{ id: generateId('note'), text: noteText, createdAt: new Date().toISOString() }] : [],
+        entryDate: document.getElementById('addEntryDate').value,
+        siteVisit: document.getElementById('addSiteVisit').value,
+        newSiteName: document.getElementById('addSiteName').value.trim()
+      });
+
+      saveLeads('New lead added');
+      closeAddModal();
+      renderTable();
+      if (activeTab === 'analytics') renderCharts();
+    });
+
+    // =========================================================================
+    // 8. SEARCH, FILTER, KPI CLICKS & TAB SWITCHING
+    // =========================================================================
+    ['searchInput', 'filterInterested', 'filterStatus', 'filterSiteVisit', 'filterSiteName', 'filterDateFrom', 'filterDateTo', 'sortBy']
+      .forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener(id === 'searchInput' ? 'input' : 'change', renderTable);
+      });
+
+    function clearAllFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('filterInterested').value = 'all';
+      document.getElementById('filterStatus').value = 'all';
+      document.getElementById('filterSiteVisit').value = 'all';
+      document.getElementById('filterSiteName').value = 'all';
+      document.getElementById('filterDateFrom').value = '';
+      document.getElementById('filterDateTo').value = '';
+      document.getElementById('sortBy').value = 'default';
+      renderTable();
+    }
+
+    document.getElementById('btnClearFilters').addEventListener('click', clearAllFilters);
+
+    // Clickable KPI quick-filters
+    document.querySelectorAll('.kpi-card').forEach(card => {
+      card.addEventListener('click', () => {
+        clearAllFilters();
+        const mode = card.dataset.kpi;
+        if (mode === 'interested')  document.getElementById('filterInterested').value = 'Yes';
+        if (mode === 'followingUp') document.getElementById('filterStatus').value = 'Following-up';
+        if (mode === 'siteVisits')  document.getElementById('filterSiteVisit').value = 'Yes';
+        if (mode === 'pending') {
+          document.getElementById('filterInterested').value = '__empty__';
+          document.getElementById('filterStatus').value = '__empty__';
+        }
+        switchTab('table');
+        renderTable();
+      });
+    });
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('tab-active', btn.dataset.tab === tabName);
+      });
+      document.getElementById('tabTable').classList.toggle('hidden', tabName !== 'table');
+      document.getElementById('tabAnalytics').classList.toggle('hidden', tabName !== 'analytics');
+      if (tabName === 'analytics') renderCharts();
+    }
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Close modals with Escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!document.getElementById('profileModal').classList.contains('hidden')) closeProfileModal();
+        if (!document.getElementById('addLeadModal').classList.contains('hidden')) closeAddModal();
+      }
+    });
+
+    // =========================================================================
+    // 9. EXPORT CSV (EXCEL), BACKUP JSON, RESTORE JSON & RESET
+    // =========================================================================
+    function csvEscape(val) {
+      const str = String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const headers = [
+        'Name', 'Phone Number', 'Interested/ Not interested', 'Status',
+        'Following up Notes', 'Entry date', 'Site Visit with Us', 'New Site Name'
+      ];
+
+      const rows = leads.map(l => {
+        const joinedNotes = (l.notes || [])
+          .map(n => `[${formatDateTime(n.createdAt)}] ${n.text}`)
+          .join(' | ');
+        return [
+          l.name, l.phone, l.interested, l.status,
+          joinedNotes, l.entryDate, l.siteVisit, l.newSiteName
+        ].map(csvEscape).join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `leads-crm-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported Excel CSV');
+    });
+
+    document.getElementById('btnBackupJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(leads, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `leads-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON downloaded');
+    });
+
+    document.getElementById('inputRestoreJson').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid format');
+          leads = parsed;
+          saveLeads('Backup restored successfully');
+          renderTable();
+          if (activeTab === 'analytics') renderCharts();
+        } catch {
+          alert('Invalid backup JSON file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btnResetDefault').addEventListener('click', () => {
+      if (!confirm('Reset all edits back to the original 16 leads?')) return;
+      leads = JSON.parse(JSON.stringify(INITIAL_LEADS));
+      saveLeads('Reset to initial 16 leads');
+      clearAllFilters();
+      if (activeTab === 'analytics') renderCharts();
+    });
+
+    // =========================================================================
+    // 10. ANALYTICS CHARTS (Chart.js inside .chart-container)
+    // =========================================================================
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    function renderCharts() {
+      const baseGridColor = 'rgba(31, 41, 55, 0.8)';
+      const baseTickColor = '#9CA3AF';
+
+      // 1. Interest Doughnut
+      destroyChart('interest');
+      const intCounts = [
+        leads.filter(l => l.interested === 'Yes').length,
+        leads.filter(l => l.interested === 'No').length,
+        leads.filter(l => !l.interested).length
+      ];
+      charts.interest = new Chart(document.getElementById('chartInterest'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Yes (Interested)', 'No (Not Interested)', 'Pending / Empty'],
+          datasets: [{
+            data: intCounts,
+            backgroundColor: ['#10B981', '#F43F5E', '#374151'],
+            borderColor: '#0F1623',
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: { legend: { position: 'right', labels: { color: '#D1D5DB', boxWidth: 12, padding: 14 } } }
+        }
+      });
+
+      // 2. Pipeline Status Bar
+      destroyChart('status');
+      const statusCounts = [
+        leads.filter(l => l.status === 'In - Progress').length,
+        leads.filter(l => l.status === 'Following-up').length,
+        leads.filter(l => l.status === 'N/A').length,
+        leads.filter(l => !l.status).length
+      ];
+      charts.status = new Chart(document.getElementById('chartStatus'), {
+        type: 'bar',
+        data: {
+          labels: ['In - Progress', 'Following-up', 'N/A', 'Pending'],
+          datasets: [{
+            label: 'Leads',
+            data: statusCounts,
+            backgroundColor: ['#6366F1', '#F59E0B', '#6B7280', '#374151'],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: baseTickColor }, grid: { color: baseGridColor } },
+            x: { ticks: { color: baseTickColor }, grid: { display: false } }
+          }
+        }
+      });
+
+      // 3. Site Visit Doughnut
+      destroyChart('siteVisit');
+      const visitCounts = [
+        leads.filter(l => l.siteVisit === 'Yes').length,
+        leads.filter(l => l.siteVisit === 'No').length,
+        leads.filter(l => !l.siteVisit).length
+      ];
+      charts.siteVisit = new Chart(document.getElementById('chartSiteVisit'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Site Visit: Yes', 'Site Visit: No', 'Pending'],
+          datasets: [{
+            data: visitCounts,
+            backgroundColor: ['#06B6D4', '#F43F5E', '#374151'],
+            borderColor: '#0F1623',
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: { legend: { position: 'right', labels: { color: '#D1D5DB', boxWidth: 12, padding: 14 } } }
+        }
+      });
+
+      // 4. Leads by New Site Name Horizontal Bar
+      destroyChart('sites');
+      const siteMap = {};
+      leads.forEach(l => {
+        const s = (l.newSiteName || '').trim() || 'Unassigned';
+        siteMap[s] = (siteMap[s] || 0) + 1;
+      });
+      const sortedSites = Object.entries(siteMap).sort((a, b) => b[1] - a[1]).slice(0, 7);
+
+      charts.sites = new Chart(document.getElementById('chartSites'), {
+        type: 'bar',
+        data: {
+          labels: sortedSites.map(s => s[0]),
+          datasets: [{
+            label: 'Customers',
+            data: sortedSites.map(s => s[1]),
+            backgroundColor: '#6366F1',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { beginAtZero: true, ticks: { stepSize: 1, color: baseTickColor }, grid: { color: baseGridColor } },
+            y: { ticks: { color: baseTickColor }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // Initial Boot
+    renderTable();
+  </script>
+</body>
+</html>
